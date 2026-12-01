@@ -174,7 +174,7 @@ def _openai(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str,
     client = OpenAI(base_url=os.getenv("OPENAI_BASE_URL") or None)
     resp = client.chat.completions.create(
         # Newer OpenAI models take max_completion_tokens and reject a custom temperature.
-        model=model, max_completion_tokens=max_tokens,
+        model=model, max_completion_tokens=max(max_tokens, THINKING_FLOOR),
         messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
     u = resp.usage
     return resp.choices[0].message.content or "", u.prompt_tokens, u.completion_tokens
@@ -248,14 +248,14 @@ def chat(prompt: str, system: str = "You are a helpful assistant.", tier: str = 
 
     fn = _PROVIDERS[provider]
     t0 = time.time()
-    for attempt in range(4):
+    for attempt in range(8):
         try:
             text, tin, tout = fn(model, system, prompt, max_tokens)
             break
         except Exception as exc:  # retry transient errors with backoff
-            if attempt == 3 or provider == "stub":
+            if attempt == 7 or provider == "stub":
                 raise
-            wait = 2 ** attempt * 3
+            wait = min(60, 2 ** attempt * 5)
             print(f"  [llm] {type(exc).__name__}: {str(exc)[:120]} -> retry in {wait}s")
             time.sleep(wait)
     sec = time.time() - t0
